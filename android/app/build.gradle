@@ -85,8 +85,8 @@ android {
         applicationId "com.dduziapp"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 42
-        versionName "1.0.10"
+        versionCode 43
+        versionName "1.0.11"
     }
     signingConfigs {
         debug {

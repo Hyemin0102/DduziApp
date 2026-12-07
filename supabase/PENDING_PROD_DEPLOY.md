@@ -15,19 +15,12 @@ dev에서 개발/검증이 끝났지만, 다른 대규모 기능 개발까지 �
   - `sync_project_status_fields()` 트리거는 신규 앱 출시 전까지 구버전 앱(`is_completed`만 전송)과도 호환되도록 양방향 동기화로 수정해서 적용함(dev도 동일 패치).
 - iOS 실제 응원 결제(TestFlight 아님, 운영 환경 로컬 빌드 + Sandbox) end-to-end 검증 완료(2026-11-02): 결제 → `verify-supporter-purchase` 검증 → `supporter_level`/`count` 반영까지 확인.
 
+- 서랍장(실/바늘) + 프로젝트 게이지 (2026-11-30 prod 적용): 마이그레이션 `20261112000000`~`20261112000003` 4개(Studio SQL Editor, 단일 트랜잭션), Edge Function `ravelry-yarn-search`/`ravelry-yarn-detail` 배포(`functions list`로 prod 확인), `RAVELRY_USERNAME`/`RAVELRY_PASSWORD` prod 시크릿 등록(dev와 digest 일치 확인). 클라이언트는 `DRAWER_TAB_ENABLED = true`로 다음 스토어 빌드에 포함
+
 **클라이언트 코드 변경사항**(DB와 무관, 다음 앱스토어 빌드에 포함 필요 — 아직 미반영):
 - 위 기능들에 대응하는 모든 UI/로직(좋아요/댓글 UI, 알림 센터, 응원 모달/결제 플로우, 뜨개 상태 세그먼트, 비공개 게시물 좋아요/댓글 비활성화 표시, 디바이스 토큰 재등록 로직 등)
 - Search.tsx "뜨개함에 많이 저장됐어요" → "최근 뜨개함에 저장됐어요" 라벨 수정
 - 알림 권한 거부 시 설정 동기화, 마이페이지/설정 화면 포커스마다 DB 재동기화(레이스 컨디션 방어)
-
----
-
-## 0. 🚨 iOS 응원(인앱구매) 프로덕션에서 전혀 동작 안 함 (2026-11-03 발견)
-
-`dduzi_support_single` 상품이 App Store Connect에서 **"제출 준비 중"** 상태로 멈춰있음 — 한 번도 앱 버전 제출에 첨부돼서 심사를 받은 적이 없음. Sandbox 테스트는 상품 승인 상태와 무관하게 항상 통과돼서 dev 단계에선 전혀 안 드러났고, 1.0.7이 실제로 프로덕션에 풀리고 나서야 "SKU not found"로 발견됨 — 지금 1.0.7을 쓰는 모든 실사용자가 응원하기를 눌러도 막혀있는 상태.
-
-- [ ] 다음 iOS 버전(1.0.8) 제출 시, 버전 정보 화면의 **"앱 내 구입 및 구독"** 섹션에서 `dduzi_support_single`을 반드시 선택/첨부해서 같이 제출할 것
-- [ ] 승인 후 실제 프로덕션에서 재테스트
 
 ---
 
@@ -42,27 +35,10 @@ dev에만 배포돼 있고 prod에는 배포하면 안 됨 — 재오픈하기�
   - `ravelry-search` (기존 함수 수정됨)
   - `ravelry-pattern-detail` (신규)
   - `ravelry-pattern-categories` (신규)
-  - `ravelry-yarn-detail` (신규)
+  - `ravelry-yarn-detail` (서랍장 출시로 2026-11-30 prod 배포 완료 — 재오픈 시 다시 배포할 필요 없음)
   - **주의**: 네 함수 모두 `RAVELRY_USERNAME`/`RAVELRY_PASSWORD`(Ravelry API Basic Auth 자격증명) 환경변수가 필요함 — prod 프로젝트에 이 시크릿이 아직 없다면 배포 전에 Supabase Dashboard에서 설정할 것.
 - **클라이언트 코드**: `ExploreScreen`/`FilterSheet`/`PatternDetailScreen`/`PatternNotesScreen` 등 탐색 탭 전체(도안 검색/필터/정렬/무한스크롤/상세), 하단 탭 구조 변경 포함 — 전부 DB 변경과 무관하게 앱스토어 배포만으로 반영됨.
 - 뜨개위시(위시리스트) 기능 자체는 [[project_knit_wishlist_plan]] 메모 기준 아직 스키마 설계 전 단계 — 별도 마이그레이션이 추가로 필요할 예정(이 목록엔 아직 없음, 구현 시작하면 추가할 것).
-
----
-
-## 2. 서랍장(실/바늘) 탭 — 🚧 개발 중
-
-**아직 prod 배포 대상 아님.** 클라이언트는 `DRAWER_TAB_ENABLED` 플래그로 제어 — prod 함수 배포 전까지 스토어 빌드에선 false로 둘 것.
-
-- **Edge Function** (prod 미배포):
-  - `ravelry-yarn-search` (신규, 실 검색 `GET /yarns/search.json` 프록시)
-  - `ravelry-yarn-detail` (섹션 1과 공유 — 섹션 1을 보류하더라도 서랍장 출시 시엔 이 함수는 prod 배포 필요)
-  - `RAVELRY_USERNAME`/`RAVELRY_PASSWORD` 시크릿 필요(섹션 1과 동일)
-- **DB**: `20261112000000_add_user_yarns.sql` (dev 적용 완료, prod 미적용) — `user_yarns`, `user_yarn_projects` 테이블 + `yarn-images` Storage 버킷/정책
-- **DB**: `20261112000001_add_user_needles.sql` (dev 미적용, prod 미적용) — `user_needles`, `user_needle_projects` 테이블 + `needle-images` Storage 버킷/정책
-- **DB**: `20261112000002_add_project_drawer_items_rpc.sql` (dev 미적용, prod 미적용) — `user_yarn_projects.used_grams`·`purpose_tags`(프로젝트별 실 사용량·용도) 컬럼 추가 + `get_project_drawer_items` RPC (공개 프로젝트에 연결된 실/바늘 조회 — 메모 항상 제외, 작성자 외엔 구매 정보·구매량도 제외). `is_blocked_either_way()` 필요(이미 prod에 있음)
-- **DB**: `20261112000003_add_project_gauges.sql` (dev 미적용, prod 미적용) — `project_gauges` 테이블 (프로젝트별 게이지 여러 개, 공개 프로젝트면 조회 가능)
-- **참고**: 프로젝트 상세의 실/바늘 연결 UI·RPC 호출도 `DRAWER_TAB_ENABLED`로 같이 꺼짐
-- **클라이언트 코드**: `src/screens/Drawer/*`, `DrawerStack`, 하단 탭 4번째 "서랍장"
 
 ---
 

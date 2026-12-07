@@ -443,7 +443,7 @@ export const DescriptionInput = styled.TextInput`
   font-size: 15px;
   color: #333;
   line-height: 24px;
-  min-height: 120px;
+  min-height: 72px;
   padding: 0;
 `;
 
@@ -522,10 +522,12 @@ export const MetaRowSub = styled.Text`
 
 // ─── 정보 섹션 (실·바늘·도안) ─────────────────────────────
 
+// padding-bottom: 마지막에 보이는 항목이 무엇이든(남의 프로젝트는 빈 항목이 숨겨짐) 섹션 끝 여백
 export const InfoSection = styled.View`
   border-bottom-width: 6px;
   border-bottom-color: #f5f5f5;
   padding-horizontal: 20px;
+  padding-bottom: 12px;
   //background: yellow;
 `;
 
@@ -533,22 +535,6 @@ export const InfoRow = styled.View`
   flex-direction: row;
   align-items: flex-start;
   gap: 12px;
-  padding-vertical: 14px;
-  border-bottom-width: 0.5px;
-  border-bottom-color: #f0f0f0;
-`;
-
-export const InfoIconBox = styled.View`
-  width: 34px;
-  height: 34px;
-  border-radius: 8px;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-`;
-
-export const InfoIcon = styled.Text`
-  font-size: 16px;
 `;
 
 export const InfoContent = styled.View`
@@ -558,39 +544,18 @@ export const InfoContent = styled.View`
 export const InfoLabel = styled.Text`
   font-size: 12px;
   font-weight: 600;
-  color: #999;
-  margin-bottom: 3px;
+  color: #666;
 `;
 
 export const InfoValue = styled.Text`
   font-size: 14px;
-  color: #333;
+  color: #444;
   line-height: 20px;
 `;
 
 export const InfoPlaceholder = styled.Text`
   font-size: 14px;
   color: #ccc;
-`;
-
-// 실/바늘 직접 입력 진입 버튼 — 눌러야 입력칸이 열림
-export const DashedAddButton = styled.TouchableOpacity`
-  flex-direction: row;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 42px;
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border-width: 1px;
-  border-style: dashed;
-  border-color: #d5d5d5;
-`;
-
-export const DashedAddButtonText = styled.Text`
-  font-size: 13px;
-  color: #999;
 `;
 
 export const InfoInput = styled.TextInput`
@@ -602,31 +567,85 @@ export const InfoInput = styled.TextInput`
 `;
 
 // 실/바늘 직접 입력 중 — 테두리로 입력 영역을 드러냄
+// iOS 여러 줄 TextInput은 line-height를 주면 글자가 줄 높이 아래쪽에 붙어서 내려가 보임 → line-height 없이
+// 위/아래 패딩으로 높이(42px)를 맞춤: 테두리 1 + 12 + 글자 약 17 + 11 + 테두리 1
 export const InfoInputBordered = styled.TextInput`
   font-size: 14px;
   color: #333;
-  line-height: 20px;
   min-height: 42px;
-  margin-top: 8px;
-  padding: 10px 12px;
+  margin-bottom: 14px;
+  padding: 12px 12px 11px;
+  text-align-vertical: top;
   border-radius: 10px;
   border-width: 1px;
   border-color: #191919;
   background-color: #fff;
 `;
 
-// 실/바늘 직접 입력 결과 — 서랍장 연결 카드(ProjectDrawerLinks LinkedCard)와 같은 모양
-export const DirectInfoCard = styled.TouchableOpacity`
+/** 연한 박스(InfoGroupCard) 안에서 직접 입력 중인 줄 — 박스 배경 그대로, 다른 줄과 같은
+ *  여백/글자라서 줄이 그 자리에서 바로 입력칸이 되는 느낌 (커서·placeholder로 입력 중임을 표시) */
+export const InfoInlineInput = styled.TextInput`
+  font-size: 14px;
+  color: #444;
+  min-height: 44px;
+  padding: 12px 14px;
+  text-align-vertical: center;
+`;
+
+/** 뜨개 정보 제목 아래 안내 (내 프로젝트만) */
+export const InfoSectionHint = styled.Text`
+  font-size: 12px;
+  color: #aaa;
+  margin-top: -4px;
+`;
+
+/** 뜨개 정보 항목 헤더 — 줄 전체가 버튼 (라벨 + 오른쪽 화살표) */
+export const InfoLabelRow = styled.TouchableOpacity`
   flex-direction: row;
   align-items: center;
-  gap: 10px;
-  min-height: 42px;
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border-width: 1px;
-  border-color: #ebebeb;
-  background-color: #fafafa;
+  justify-content: space-between;
+  min-height: 44px;
+`;
+
+export const InfoLabelLeft = styled.View`
+  flex-direction: row;
+  align-items: center;
+  gap: 4px;
+`;
+
+// 항목 라벨은 굵게, 아래 목록(14px 보통 굵기)과 위계 구분
+export const InfoRowTitle = styled.Text<{empty?: boolean}>`
+  font-size: 14px;
+  font-weight: ${({empty}) => (empty ? '500' : '700')};
+  color: ${({empty}) => (empty ? '#999' : '#191919')};
+`;
+
+/** 도안 PDF 아래 안내 — 공개 프로젝트여도 PDF는 작성자에게만 보임 */
+export const PdfPrivateHint = styled.Text`
+  font-size: 12px;
+  color: #aaa;
+  margin-top: -8px;
+  margin-bottom: 14px;
+`;
+
+// 라벨 바로 아래 입력된 항목 묶음: 테두리 없는 연한 박스, 안은 옅은 구분선으로 항목 구분
+export const InfoGroupBox = styled.View`
+  flex-direction: row;
+  margin-top: -4px;
+  margin-bottom: 2px;
+`;
+
+export const InfoGroupCard = styled.View`
+  flex: 1;
+  border-radius: 12px;
+  background-color: #f7f7f8;
+  overflow: hidden;
+`;
+
+export const InfoGroupDivider = styled.View`
+  height: 1px;
+  margin-horizontal: 14px;
+  background-color: #ececec;
 `;
 
 export const LinkRow = styled.View`
@@ -853,6 +872,33 @@ export const StatusSegmentText = styled.Text<{active: boolean}>`
   font-size: 13px;
   font-weight: 600;
   color: ${({active}) => (active ? '#fff' : '#999')};
+`;
+
+/** 공개 설정 요약 줄 — 탭하면 바텀시트 */
+export const VisibilityRow = styled.TouchableOpacity`
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  padding-vertical: 14px;
+`;
+
+/** 공개 상태 아이콘 — 둥근 정사각형, 연회색 배경 */
+export const VisibilityIcon = styled.View`
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  align-items: center;
+  justify-content: center;
+  background-color: #f2f2f2;
+`;
+
+/** 바텀시트 상단 제목 */
+export const SheetTitle = styled.Text`
+  font-size: 16px;
+  font-weight: 700;
+  color: #191919;
+  padding-top: 4px;
+  padding-bottom: 8px;
 `;
 
 // ─── 날짜 선택 행 ────────────────────────────────────────────

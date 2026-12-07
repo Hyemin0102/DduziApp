@@ -1,6 +1,7 @@
 import React, {useEffect, useRef, useState} from 'react';
 import {Animated, Pressable, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {ActionSheetAction} from '@/components/modal/ActionSheetModal';
+import useSheetDrag from '@/components/modal/useSheetDrag';
 
 interface Props {
   visible: boolean;
@@ -41,6 +42,9 @@ export default function InSheetActionSheet({visible, onClose, actions}: Props) {
     }
   }, [visible, translateY, opacity]);
 
+  // 손잡이를 아래로 끌어서 닫기 (닫힘 애니메이션은 위 effect가 현재 위치에서 이어서 처리)
+  const drag = useSheetDrag(translateY, onClose);
+
   const handleActionPress = (action: ActionSheetAction) => {
     if (action.disabled) return;
     onClose();
@@ -53,7 +57,9 @@ export default function InSheetActionSheet({visible, onClose, actions}: Props) {
     <Animated.View style={[StyleSheet.absoluteFill, styles.root, {opacity}]}>
       <Pressable style={StyleSheet.absoluteFill} onPress={onClose} />
       <Animated.View style={[styles.sheet, {transform: [{translateY}]}]}>
-        <View style={styles.handle} />
+        <View style={styles.handleArea} {...drag.panHandlers}>
+          <View style={styles.handle} />
+        </View>
         {actions.map((action, index) => (
           <React.Fragment key={index}>
             {index > 0 && <View style={styles.divider} />}
@@ -92,14 +98,17 @@ const styles = StyleSheet.create({
     borderTopRightRadius: 20,
     paddingBottom: 20,
   },
+  // 손잡이 위아래 여백까지 드래그로 잡히게 margin 대신 padding
+  handleArea: {
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
   handle: {
     width: 40,
     height: 4,
     backgroundColor: '#ddd',
     borderRadius: 2,
     alignSelf: 'center',
-    marginTop: 12,
-    marginBottom: 8,
   },
   actionButton: {
     padding: 16,

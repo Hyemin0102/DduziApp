@@ -16,7 +16,11 @@ import {
 import {useAuth} from '@/contexts/AuthContext';
 import * as S from './PostCommentsSheet.style';
 import {Comment, CommentWithReplies} from '@/@types/database';
-import ActionSheetModal, {ActionSheetAction} from '@/components/modal/ActionSheetModal';
+import ActionSheetModal, {
+  ActionSheetAction,
+  SheetDragArea,
+  SheetHandle,
+} from '@/components/modal/ActionSheetModal';
 import InSheetActionSheet from './InSheetActionSheet';
 import AvatarLevelBadge from './AvatarLevelBadge';
 import useCommonNavigation from '@/hooks/useCommonNavigation';
@@ -628,11 +632,14 @@ export default function PostCommentsSheet({
 
   const body = (
     <>
-      {!inline && <S.ActionSheetHandle />}
+      {/* 손잡이 + "댓글" 제목 줄을 아래로 끌면 시트가 닫힘 (목록 스크롤과 안 겹치게 헤더까지만) */}
       {!inline && (
-        <S.CommentsSheetHeader>
-          <S.CommentsSheetTitle>댓글</S.CommentsSheetTitle>
-        </S.CommentsSheetHeader>
+        <SheetDragArea>
+          <SheetHandle />
+          <S.CommentsSheetHeader>
+            <S.CommentsSheetTitle>댓글</S.CommentsSheetTitle>
+          </S.CommentsSheetHeader>
+        </SheetDragArea>
       )}
       {commentSection}
       {commentsEnabled && canWriteComment && (replyingTo || editingTarget) && (

@@ -76,13 +76,14 @@ export interface YarnProjectUsage {
 }
 
 // "메인 · 125g (2.5볼)" — 프로젝트별 용도/사용량 요약
+// 용도 · 사용량 — 사용량은 g만 표시 (볼로 입력해도 볼당 중량으로 환산된 g으로 저장됨)
 export const formatYarnUsage = (
   usage: {used_grams?: number | null; purpose_tags?: string[]},
-  gramsPerBall?: number | null,
+  _gramsPerBall?: number | null,
 ) =>
   [
     ...(usage.purpose_tags ?? []),
-    usage.used_grams != null ? formatGramsWithBalls(usage.used_grams, gramsPerBall) : null,
+    usage.used_grams != null ? `${Math.round(Number(usage.used_grams) * 10) / 10}g` : null,
   ]
     .filter(Boolean)
     .join(' · ');

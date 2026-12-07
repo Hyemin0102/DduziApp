@@ -1,16 +1,6 @@
 import styled from '@emotion/native';
 import FastImage from 'react-native-fast-image';
 
-export const ActionSheetHandle = styled.View`
-  width: 40px;
-  height: 4px;
-  background-color: #dddddd;
-  border-radius: 2px;
-  align-self: center;
-  margin-top: 12px;
-  margin-bottom: 8px;
-`;
-
 export const CommentsSheetHeader = styled.View`
   align-items: flex-start;
   padding-top: 16px;

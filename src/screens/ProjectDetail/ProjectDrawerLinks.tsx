@@ -7,6 +7,8 @@ import useCommonNavigation from '@/hooks/useCommonNavigation';
 import {useAuth} from '@/contexts/AuthContext';
 import ActionSheetModal from '@/components/modal/ActionSheetModal';
 import KeyboardSheet from '@/components/modal/KeyboardSheet';
+import {InfoGroup, InfoLabelRow, PressableRow} from './InfoGroup';
+import SwipeDeleteRow from './SwipeDeleteRow';
 import {DRAWER_ROUTES} from '@/constants/navigation.constant';
 import {
   ProjectLinkedYarn,
@@ -19,7 +21,6 @@ import {
   InfoRow,
   YarnProjectUsage,
   fetchMyYarns,
-  formatGramsWithBalls,
   formatYarnUsage,
   yarnImageUrl,
   yarnInfoRows,
@@ -37,8 +38,8 @@ type DrawerItem = ProjectLinkedYarn | PublicUserNeedle;
 
 interface Props {
   kind: DrawerKind;
-  // "실" / "바늘" 라벨 — 같은 줄 오른쪽에 "서랍에서 고르기" 버튼을 둠
-  label: React.ReactNode;
+  // "실" / "바늘" 라벨
+  label: string;
   items: DrawerItem[];
   // 내 프로젝트(또는 작성 중)일 때만 고르기/추가 가능
   editable: boolean;
@@ -51,6 +52,13 @@ interface Props {
   ) => Promise<void>;
   // 이 프로젝트에서의 실 용도/사용량 저장 — 실에만 사용
   onChangeUsage?: (yarnId: string, usage: YarnProjectUsage) => Promise<void>;
+  // 직접 입력한 내용(입력칸/카드) — 연결한 카드 아래, 추가 버튼 위에 그림
+  directInput?: React.ReactNode;
+  // "+ 실 추가하기" > 직접 입력하기
+  onDirectInput: () => void;
+  // 직접 입력 중엔 추가 버튼 숨김
+  // 직접 입력칸이 열려 있는지 — 열려 있으면 라벨 줄의 + 를 숨김 (입력칸은 목록 안 그 자리에)
+  directEditing?: boolean;
 }
 
 const LABEL = {yarn: '실', needle: '바늘'} as const;
@@ -83,6 +91,9 @@ const ProjectDrawerLinks = ({
   projectId,
   onChangeSelection,
   onChangeUsage,
+  directInput,
+  onDirectInput,
+  directEditing,
 }: Props) => {
   const {navigation} = useCommonNavigation<any>();
   const {user} = useAuth();
@@ -93,6 +104,8 @@ const ProjectDrawerLinks = ({
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [applying, setApplying] = useState(false);
   const [infoItem, setInfoItem] = useState<DrawerItem | null>(null);
+  // "+ 실 추가하기" → 서랍에서 고르기 / 직접 입력하기 선택
+  const [addMenuVisible, setAddMenuVisible] = useState(false);
 
   // ── 실 사용량 입력
   const [usageTarget, setUsageTarget] = useState<ProjectLinkedYarn | null>(
@@ -203,6 +216,37 @@ const ProjectDrawerLinks = ({
     }
   };
 
+  // 카드의 x — 프로젝트와의 연결만 끊고 서랍장의 실/바늘은 그대로 둠
+  // 스와이프 휴지통은 바로 해제, 길게 누르기는 확인 후 해제
+  const unlink = async (item: DrawerItem) => {
+    const rest = items.filter(i => i.id !== item.id);
+    try {
+      await onChangeSelection(
+        rest.map(i => i.id),
+        rest,
+      );
+    } catch (e) {
+      console.error(`프로젝트 ${LABEL[kind]} 연결 해제 실패:`, e);
+      Alert.alert('오류', `${LABEL[kind]} 연결 해제에 실패했어요.`);
+    }
+  };
+
+  const confirmUnlink = (item: DrawerItem) => {
+    const name = toDisplay(kind, item).title;
+    Alert.alert(
+      `${LABEL[kind]} 연결 해제`,
+      `'${name}'을(를) 이 프로젝트에서 뺄까요?\n서랍장의 ${LABEL[kind]}은 그대로 남아요.`,
+      [
+        {text: '취소', style: 'cancel'},
+        {
+          text: '빼기',
+          style: 'destructive',
+          onPress: () => unlink(item),
+        },
+      ],
+    );
+  };
+
   // 서랍에 새로 추가 → 저장되면 이 프로젝트에 자동 연결되고 프로젝트로 돌아옴
   const goAdd = (route: string) => {
     setPickerVisible(false);
@@ -251,7 +295,7 @@ const ProjectDrawerLinks = ({
       if (y.used_grams != null)
         extra.push([
           '사용량',
-          formatGramsWithBalls(y.used_grams, y.grams_per_ball),
+          `${Math.round(Number(y.used_grams) * 10) / 10}g`,
         ]);
     }
     const rows = [...spec, ...extra].filter(([, v]) => !!v);
@@ -278,56 +322,75 @@ const ProjectDrawerLinks = ({
 
   return (
     <>
-      <HeaderRow>
-        {label}
-        {editable && (
-          <PickButton onPress={openPicker}>
-            <Icon name="archive" size={13} color="#555" />
-            <PickButtonText>서랍에서 고르기</PickButtonText>
-          </PickButton>
-        )}
-      </HeaderRow>
+      <InfoLabelRow
+        label={label}
+        empty={
+          items.length === 0 && React.Children.toArray(directInput).length === 0
+        }
+        onPress={
+          editable && !directEditing ? () => setAddMenuVisible(true) : undefined
+        }
+      />
 
-      {items.map(item => {
-        const d = toDisplay(kind, item);
-        const yarn = kind === 'yarn' ? (item as ProjectLinkedYarn) : null;
-        // "메인 · 125g (2.5볼)"
-        const usage = yarn
-          ? formatYarnUsage(yarn, yarn.grams_per_ball) || null
-          : null;
-        return (
-          <LinkedCard
-            key={item.id}
-            onPress={() => handlePressItem(item)}
-            activeOpacity={0.7}>
-            {/* 서랍장에서 고른 항목 표시 — 직접 입력 카드는 ✎ 아이콘 */}
-            <Icon name="archive" size={13} color="#bbb" />
-            <View style={{flex: 1}}>
-              <ItemTitle numberOfLines={1}>{d.title}</ItemTitle>
-              {/* 프로젝트 상세에선 간단히: 실은 색상만(있을 때), 바늘은 이름만 */}
-              {!!yarn?.color && (
-                <ItemSub numberOfLines={1}>{yarn.color}</ItemSub>
-              )}
-            </View>
-            {yarn &&
-              (editable && onChangeUsage ? (
-                <UsageButton onPress={() => openUsage(yarn)} hitSlop={8}>
-                  <UsageText muted={!usage}>{usage ?? '용도·사용량'}</UsageText>
-                  <Icon name="edit-2" size={11} color="#bbb" />
-                </UsageButton>
-              ) : (
-                !!usage && <UsageText>{usage}</UsageText>
-              ))}
-            <Icon name="chevron-right" size={16} color="#ccc" />
-          </LinkedCard>
-        );
-      })}
+      <InfoGroup>
+        {items.map(item => {
+          const d = toDisplay(kind, item);
+          const yarn = kind === 'yarn' ? (item as ProjectLinkedYarn) : null;
+          // "메인 · 125g (2.5볼)"
+          const usage = yarn
+            ? formatYarnUsage(yarn, yarn.grams_per_ball) || null
+            : null;
+          return (
+            <SwipeDeleteRow
+              key={item.id}
+              enabled={editable}
+              onDelete={() => unlink(item)}>
+              <PressableRow
+                onPress={() => handlePressItem(item)}
+                onLongPress={editable ? () => confirmUnlink(item) : undefined}>
+                {/* 실만 대표 이미지가 있을 때 썸네일 (색감 확인용, 바늘은 이름만) */}
+                {!!yarn && !!d.image && renderThumb(d.image, 32)}
+                <View style={{flex: 1}}>
+                  <RowTitle numberOfLines={1}>{d.title}</RowTitle>
+                  {/* 프로젝트 상세에선 간단히: 실은 색상만(있을 때), 바늘은 이름만 */}
+                  {!!yarn?.color && (
+                    <ItemSub numberOfLines={1}>{yarn.color}</ItemSub>
+                  )}
+                </View>
+                {yarn &&
+                  (editable && onChangeUsage ? (
+                    <UsageButton onPress={() => openUsage(yarn)} hitSlop={8}>
+                      <UsageText muted={!usage}>
+                        {usage ?? '용도·사용량'}
+                      </UsageText>
+                    </UsageButton>
+                  ) : (
+                    !!usage && <UsageText>{usage}</UsageText>
+                  ))}
+                {!editable && (
+                  <Icon name="chevron-right" size={16} color="#ccc" />
+                )}
+              </PressableRow>
+            </SwipeDeleteRow>
+          );
+        })}
+        {directInput}
+      </InfoGroup>
+
+      <ActionSheetModal
+        visible={addMenuVisible}
+        onClose={() => setAddMenuVisible(false)}
+        actions={[
+          {label: '서랍장에서 고르기', onPress: openPicker},
+          {label: '직접 입력하기', onPress: onDirectInput},
+        ]}
+      />
 
       {/* 서랍에서 고르기 */}
       <ActionSheetModal
         visible={pickerVisible}
         onClose={() => setPickerVisible(false)}>
-        <SheetTitle>{LABEL[kind]} 서랍에서 고르기</SheetTitle>
+        <SheetTitle>{LABEL[kind]} 서랍장에서 고르기</SheetTitle>
 
         {isCreateMode ? (
           <SheetHint>
@@ -344,13 +407,13 @@ const ProjectDrawerLinks = ({
                 </AddChip>
                 <AddChip onPress={() => goAdd(DRAWER_ROUTES.YARN_FORM)}>
                   <Icon name="plus" size={13} color="#555" />
-                  <AddChipText>직접 입력으로 추가</AddChipText>
+                  <AddChipText>새 실 직접 등록</AddChipText>
                 </AddChip>
               </>
             ) : (
               <AddChip onPress={() => goAdd(DRAWER_ROUTES.NEEDLE_FORM)}>
                 <Icon name="plus" size={13} color="#555" />
-                <AddChipText>서랍에 새 바늘 추가</AddChipText>
+                <AddChipText>새 바늘 등록</AddChipText>
               </AddChip>
             )}
           </AddRow>
@@ -512,19 +575,6 @@ const ItemRow = styled.TouchableOpacity`
 `;
 
 // 서랍장에서 연결한 실/바늘 — 카드로 감싸서 직접 입력한 텍스트와 같은 모양, 왼쪽 아이콘(🗄)으로 구분
-const LinkedCard = styled.TouchableOpacity`
-  flex-direction: row;
-  align-items: center;
-  gap: 10px;
-  min-height: 42px;
-  margin-top: 8px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  border-width: 1px;
-  border-color: #ebebeb;
-  background-color: #fafafa;
-`;
-
 const Thumb = styled(FastImage)`
   border-radius: 8px;
   background-color: #f5f5f5;
@@ -543,31 +593,16 @@ const ItemTitle = styled.Text`
   color: #333;
 `;
 
+// 프로젝트 상세 목록 줄 — 항목 라벨(굵게)보다 한 단계 약하게
+const RowTitle = styled.Text`
+  font-size: 14px;
+  color: #444;
+`;
+
 const ItemSub = styled.Text`
   font-size: 12px;
   color: #999;
   margin-top: 2px;
-`;
-
-const HeaderRow = styled.View`
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 3px;
-`;
-
-const PickButton = styled.TouchableOpacity`
-  flex-direction: row;
-  align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: 12px;
-  background-color: #f5f5f5;
-`;
-
-const PickButtonText = styled.Text`
-  font-size: 12px;
-  color: #555;
 `;
 
 const SheetTitle = styled.Text`

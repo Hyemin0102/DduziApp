@@ -1,10 +1,11 @@
 import React, {useState} from 'react';
 import {ActivityIndicator, Alert} from 'react-native';
 import styled from '@emotion/native';
-import Icon from 'react-native-vector-icons/Feather';
 import KeyboardSheet from '@/components/modal/KeyboardSheet';
 import {GaugeDraft, formatGauge} from '@/lib/projectGauges';
 import * as S from './ProjectDetailScreen.styles';
+import {InfoGroup, InfoLabelRow, PressableRow} from './InfoGroup';
+import SwipeDeleteRow from './SwipeDeleteRow';
 
 export type GaugeItem = GaugeDraft & {id: string};
 
@@ -77,16 +78,40 @@ const ProjectGauges = ({gauges, editable, onSave, onDelete}: Props) => {
     );
   };
 
-  const remove = () => {
-    if (!editing?.id) return;
-    const id = editing.id;
-    run(() => onDelete(id), '게이지 삭제에 실패했어요.');
+  // 목록의 x — 확인 후 바로 삭제
+  // 스와이프 휴지통은 바로 삭제, 길게 누르기는 확인 후 삭제
+  const remove = async (g: GaugeItem) => {
+    try {
+      await onDelete(g.id);
+    } catch (e) {
+      console.error('게이지 삭제에 실패했어요.', e);
+      Alert.alert('오류', '게이지 삭제에 실패했어요.');
+    }
+  };
+
+  const confirmRemove = (g: GaugeItem) => {
+    Alert.alert('게이지 삭제', `'${formatGauge(g)}'\n이 게이지를 삭제할까요?`, [
+      {text: '취소', style: 'cancel'},
+      {
+        text: '삭제',
+        style: 'destructive',
+        onPress: () => remove(g),
+      },
+    ]);
   };
 
   const setValue = (key: Field, v: string) =>
-    setValues(prev => ({...prev, [key]: key === 'pattern' ? v : v.replace(/[^0-9.]/g, '')}));
+    setValues(prev => ({
+      ...prev,
+      [key]: key === 'pattern' ? v : v.replace(/[^0-9.]/g, ''),
+    }));
 
-  const renderInput = (key: Field, label: string, placeholder: string, unit?: string) => (
+  const renderInput = (
+    key: Field,
+    label: string,
+    placeholder: string,
+    unit?: string,
+  ) => (
     <InputRow>
       <InputLabel>
         {label}
@@ -106,22 +131,27 @@ const ProjectGauges = ({gauges, editable, onSave, onDelete}: Props) => {
 
   return (
     <>
-      {gauges.map(g => (
-        <S.DirectInfoCard
-          key={g.id}
-          activeOpacity={0.7}
-          disabled={!editable}
-          onPress={() => open(g)}>
-          <S.InfoValue style={{flex: 1}}>{formatGauge(g)}</S.InfoValue>
-        </S.DirectInfoCard>
-      ))}
+      <InfoLabelRow
+        label="게이지"
+        empty={gauges.length === 0}
+        onPress={editable ? () => open() : undefined}
+      />
 
-      {editable && (
-        <S.DashedAddButton onPress={() => open()}>
-          <Icon name="plus" size={13} color="#999" />
-          <S.DashedAddButtonText>게이지 추가</S.DashedAddButtonText>
-        </S.DashedAddButton>
-      )}
+      <InfoGroup>
+        {gauges.map(g => (
+          <SwipeDeleteRow
+            key={g.id}
+            enabled={editable}
+            onDelete={() => remove(g)}>
+            <PressableRow
+              disabled={!editable}
+              onPress={() => open(g)}
+              onLongPress={() => confirmRemove(g)}>
+              <S.InfoValue style={{flex: 1}}>{formatGauge(g)}</S.InfoValue>
+            </PressableRow>
+          </SwipeDeleteRow>
+        ))}
+      </InfoGroup>
 
       <KeyboardSheet visible={!!editing} onClose={close}>
         <DialogTitle>게이지 {editing?.id ? '수정' : '추가'}</DialogTitle>
@@ -131,11 +161,6 @@ const ProjectGauges = ({gauges, editable, onSave, onDelete}: Props) => {
         {renderInput('needle', '바늘', '예: 4', 'mm')}
         {renderInput('pattern', '무늬', '예: 메리야스, 고무단')}
         <Buttons>
-          {!!editing?.id && (
-            <Button disabled={saving} onPress={remove}>
-              <ButtonText destructive>삭제</ButtonText>
-            </Button>
-          )}
           <Button disabled={saving} onPress={close}>
             <ButtonText>취소</ButtonText>
           </Button>
@@ -211,11 +236,13 @@ const Button = styled.TouchableOpacity<{primary?: boolean}>`
   border-radius: 12px;
   align-items: center;
   justify-content: center;
-  background-color: ${({primary, disabled}) => (primary ? (disabled ? '#ccc' : '#191919') : '#f5f5f5')};
+  background-color: ${({primary, disabled}) =>
+    primary ? (disabled ? '#ccc' : '#191919') : '#f5f5f5'};
 `;
 
 const ButtonText = styled.Text<{primary?: boolean; destructive?: boolean}>`
   font-size: 15px;
   font-weight: 600;
-  color: ${({primary, destructive}) => (primary ? '#fff' : destructive ? '#ff3b30' : '#555')};
+  color: ${({primary, destructive}) =>
+    primary ? '#fff' : destructive ? '#ff3b30' : '#555'};
 `;

@@ -64,12 +64,13 @@ export const SearchInputContainer = styled.View`
   gap: 8px;
 `;
 
-// 높이를 컨테이너와 같은 44px로 고정 — 높이 미지정이면 한글 아랫부분이 잘리고,
-// height: 100%는 iOS에서 글자가 아래로 치우쳐 보임 (홈 검색창과 같은 방식)
+// 홈 검색창(Search.style SearchInput)과 같은 방식 — 높이 44px 고정 + line-height 지정.
+// 높이 미지정이면 한글 아랫부분이 잘리고, line-height가 없으면 iOS에서 한글이 아래로 치우쳐 보임
 export const SearchInput = styled.TextInput`
   flex: 1;
   height: 44px;
   font-size: 15px;
+  line-height: 19px;
   color: #191919;
   padding-top: 0;
   padding-bottom: 0;

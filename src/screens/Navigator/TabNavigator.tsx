@@ -35,6 +35,8 @@ import ProjectSimple from '../../assets/icons/tab_MyProjects.svg';
 import ProjectColor from '../../assets/icons/tab_MyProjectsColor.svg';
 import MypageSimple from '../../assets/icons/tab_MyPage.svg';
 import MypageColor from '../../assets/icons/tab_MyPageColor.svg';
+import DrawerSimple from '../../assets/icons/tab_Drawer.svg';
+import DrawerColor from '../../assets/icons/tab_DrawerColor.svg';
 
 type TabIconComponent = React.ComponentType<SvgProps>;
 
@@ -136,7 +138,7 @@ const TabNavigator = () => {
                 activeIcon={HouseColor}
                 label="홈"
                 focused={focused}
-                size={26}
+                size={24}
               />
             ),
           }}
@@ -218,7 +220,7 @@ const TabNavigator = () => {
                 activeIcon={ProjectColor}
                 label="프로젝트"
                 focused={focused}
-                size={26}
+                size={24}
               />
             ),
           }}
@@ -228,32 +230,14 @@ const TabNavigator = () => {
             name="DrawerTab"
             component={DrawerStack}
             options={{
-              // TODO: 디자인 확정 시 다른 탭처럼 Simple/Color SVG 아이콘으로 교체
               tabBarIcon: ({focused}) => (
-                <View
-                  style={{
-                    alignItems: 'center',
-                    justifyContent: 'center',
-                    paddingVertical: 4,
-                    width: '100%',
-                    flex: 1,
-                  }}>
-                  <Icon
-                    name="archive"
-                    size={24}
-                    color={focused ? '#000' : '#82879B'}
-                  />
-                  <Text
-                    style={{
-                      color: focused ? '#000' : '#82879B',
-                      fontWeight: focused ? 'bold' : 'normal',
-                      fontSize: 10,
-                      marginTop: 4,
-                      textAlign: 'center',
-                    }}>
-                    서랍장
-                  </Text>
-                </View>
+                <TabIconWithLabel
+                  icon={DrawerSimple}
+                  activeIcon={DrawerColor}
+                  label="서랍장"
+                  focused={focused}
+                  size={24}
+                />
               ),
             }}
           />
@@ -268,7 +252,7 @@ const TabNavigator = () => {
                 activeIcon={MypageColor}
                 label="마이페이지"
                 focused={focused}
-                size={22}
+                size={24}
               />
             ),
           }}

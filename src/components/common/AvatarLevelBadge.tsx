@@ -1,18 +1,13 @@
 import React from 'react';
-import {View} from 'react-native';
-import {SvgProps} from 'react-native-svg';
-import Level1 from '@/assets/images/badge/knit_level_1.svg';
-import Level2 from '@/assets/images/badge/knit_level_2.svg';
-import Level3 from '@/assets/images/badge/knit_level_3.svg';
+import {Image, ImageSourcePropType, View} from 'react-native';
 
-// TODO: 성능 때문에 PNG로 교체 예정 (지금은 비율 확인용 임시 SVG).
-// PNG로 바꿀 때는 아래 각 레벨 분기에서 <Badge .../> 자리만
-// <Image source={...} resizeMode="contain" /> 로 바꾸면 되고,
-// 사이징/포지셔닝 로직은 그대로 재사용 가능.
-const LEVEL_BADGES: Record<1 | 2 | 3, React.FC<SvgProps>> = {
-  1: Level1,
-  2: Level2,
-  3: Level3,
+// 원본 SVG(경로 좌표 약 5만 개)를 목록마다 그리면 무거워서 PNG로 교체.
+// 크기는 가장 큰 아바타(96pt)에서 보이는 크기 × 3배 기준 — 더 큰 아바타에 쓰면 다시 뽑을 것
+// 캔버스 비율은 SVG와 같음 (1: 1:1, 2: 91:64, 3: 80:95)
+const LEVEL_BADGES: Record<1 | 2 | 3, ImageSourcePropType> = {
+  1: require('@/assets/images/badge/knit_level_1.png'),
+  2: require('@/assets/images/badge/knit_level_2.png'),
+  3: require('@/assets/images/badge/knit_level_3.png'),
 };
 
 interface AvatarLevelBadgeProps {
@@ -30,7 +25,7 @@ const AvatarLevelBadge: React.FC<AvatarLevelBadgeProps> = ({
 }) => {
   if (!level) return <>{children}</>;
 
-  const Badge = LEVEL_BADGES[level];
+  const source = LEVEL_BADGES[level];
 
   // 레벨마다 실제 아트(실뭉치/뜨개 패치/목도리)의 모양과 붙는 위치가 달라서
   // 레벨별로 별도 사이징·포지셔닝을 둠 (기존처럼 비율 하나로 공유 불가)
@@ -44,7 +39,11 @@ const AvatarLevelBadge: React.FC<AvatarLevelBadgeProps> = ({
         <View
           style={{position: 'absolute', right: -offset, bottom: -offset}}
           pointerEvents="none">
-          <Badge width={badgeSize} height={badgeSize} />
+          <Image
+            source={source}
+            style={{width: badgeSize, height: badgeSize}}
+            resizeMode="contain"
+          />
         </View>
       </View>
     );
@@ -64,7 +63,11 @@ const AvatarLevelBadge: React.FC<AvatarLevelBadgeProps> = ({
             bottom: -Math.round(badgeHeight * 0.2),
           }}
           pointerEvents="none">
-          <Badge width={badgeWidth} height={badgeHeight} />
+          <Image
+            source={source}
+            style={{width: badgeWidth, height: badgeHeight}}
+            resizeMode="contain"
+          />
         </View>
       </View>
     );
@@ -85,7 +88,11 @@ const AvatarLevelBadge: React.FC<AvatarLevelBadgeProps> = ({
           height: wrapSize,
         }}
         pointerEvents="none">
-        <Badge width={wrapSize} height={wrapSize} />
+        <Image
+          source={source}
+          style={{width: wrapSize, height: wrapSize}}
+          resizeMode="contain"
+        />
       </View>
     </View>
   );

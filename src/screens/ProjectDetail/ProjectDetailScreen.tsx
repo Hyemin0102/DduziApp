@@ -11,11 +11,11 @@ import {
   Platform,
   ActivityIndicator,
   Alert,
+  Switch,
   TouchableOpacity,
   View,
   Dimensions,
   Linking,
-  Switch,
   Modal,
   DeviceEventEmitter,
 } from 'react-native';
@@ -76,6 +76,8 @@ import {
 } from '@/lib/projectDrawerLinks';
 import ProjectDrawerLinks from './ProjectDrawerLinks';
 import ProjectGauges, {GaugeItem} from './ProjectGauges';
+import {InfoGroup, InfoLabelRow, PressableRow} from './InfoGroup';
+import SwipeDeleteRow from './SwipeDeleteRow';
 import {
   GaugeDraft,
   addProjectGauges,
@@ -279,6 +281,9 @@ export default function ProjectDetailScreen() {
   };
   const [showActionSheet, setShowActionSheet] = useState(false);
   const [pdfInfoVisible, setPdfInfoVisible] = useState(false);
+  // 도안 > "+ 도안 추가하기" → 직접 입력 / PDF 첨부 선택
+  const [patternAddMenuVisible, setPatternAddMenuVisible] = useState(false);
+  const [visibilitySheetVisible, setVisibilitySheetVisible] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [isCopying, setIsCopying] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -288,8 +293,14 @@ export default function ProjectDetailScreen() {
   } | null>(null);
   const [patternPdfName, setPatternPdfName] = useState('');
   const [isEditingPatternInfo, setIsEditingPatternInfo] = useState(false);
-  const [isEditingYarnInfo, setIsEditingYarnInfo] = useState(false);
-  const [isEditingNeedleInfo, setIsEditingNeedleInfo] = useState(false);
+  // 실/바늘 직접 입력은 한 줄에 하나씩(yarn_info/needle_info에 줄바꿈으로 구분해 저장).
+  // 지금 입력칸이 열린 줄 번호 — 기존 줄 수 이상이면 새 줄, null이면 입력 중 아님
+  const [editingYarnLine, setEditingYarnLine] = useState<number | null>(null);
+  const [editingNeedleLine, setEditingNeedleLine] = useState<number | null>(
+    null,
+  );
+  const isEditingYarnInfo = editingYarnLine !== null;
+  const isEditingNeedleInfo = editingNeedleLine !== null;
   const hasFetchedRef = useRef(false);
   const [focusedLogId, setFocusedLogId] = useState<string | null>(null);
   const [logInputHeights, setLogInputHeights] = useState<
@@ -917,7 +928,12 @@ export default function ProjectDetailScreen() {
           );
           await addProjectGauges(
             currentProjectId,
-            gauges.map(({stitches, rows, needle_mm, pattern}) => ({stitches, rows, needle_mm, pattern})),
+            gauges.map(({stitches, rows, needle_mm, pattern}) => ({
+              stitches,
+              rows,
+              needle_mm,
+              pattern,
+            })),
           );
           for (const y of linkedYarns) {
             if (y.used_grams != null || y.purpose_tags?.length) {
@@ -1135,6 +1151,19 @@ export default function ProjectDetailScreen() {
 
   //내 프로젝트거나 생성 모드일때
   const canEdit = isCreateMode || isMyProject;
+
+  // 공개 설정 줄의 둘째 줄 — 공개면 좋아요/댓글 허용 상태, 비공개면 의미 설명
+  const visibilitySub =
+    formVisibility === 'private'
+      ? '다른 사람에게 보이지 않아요'
+      : formLikesEnabled && formCommentsEnabled
+      ? '좋아요 · 댓글 허용'
+      : formLikesEnabled
+      ? '좋아요만 허용'
+      : formCommentsEnabled
+      ? '댓글만 허용'
+      : '좋아요 · 댓글 꺼짐';
+
   const hasKnitInfo =
     !!yarnInfo ||
     !!needleInfo ||
@@ -1265,8 +1294,17 @@ export default function ProjectDetailScreen() {
   };
 
   const handleRemovePdf = () => {
-    setPendingPdf(null);
-    setField('patternUrl', '');
+    Alert.alert('PDF 삭제', '첨부한 도안 PDF를 삭제할까요?', [
+      {text: '취소', style: 'cancel'},
+      {
+        text: '삭제',
+        style: 'destructive',
+        onPress: () => {
+          setPendingPdf(null);
+          setField('patternUrl', '');
+        },
+      },
+    ]);
   };
 
   // ── 썸네일 핸들러
@@ -1370,6 +1408,94 @@ export default function ProjectDetailScreen() {
     );
   }
 
+  const hasPatternPdf = !!pendingPdf || !!patternUrl;
+  const patternPdfTitle = patternUrl
+    ? patternPdfName || getPdfNameFromUrl(patternUrl)
+    : '';
+
+  // 길게 눌러 삭제할 때만 확인 (스와이프 휴지통은 그 자체가 명시적인 동작이라 바로 삭제)
+  const confirmClear = (name: string, clear: () => void) => {
+    Alert.alert(`${name} 삭제`, `${name}을(를) 삭제할까요?`, [
+      {text: '취소', style: 'cancel'},
+      {text: '삭제', style: 'destructive', onPress: clear},
+    ]);
+  };
+
+  // 실/바늘 직접 입력 — 한 줄에 하나씩. 줄마다 탭은 그 자리에서 수정, 밀면 삭제.
+  // 입력칸이 열린 줄은 같은 자리에 입력칸으로, 새 줄은 맨 아래에 입력칸으로 보여줌
+  const toLines = (text: string) => (text ? text.split('\n') : []);
+
+  const startDirectInput = (kind: 'yarn' | 'needle') => {
+    const lines = toLines(kind === 'yarn' ? yarnInfo : needleInfo);
+    (kind === 'yarn' ? setEditingYarnLine : setEditingNeedleLine)(lines.length);
+  };
+
+  const renderDirectInfo = (kind: 'yarn' | 'needle') => {
+    const isYarn = kind === 'yarn';
+    const field = isYarn ? 'yarnInfo' : 'needleInfo';
+    const label = isYarn ? '실' : '바늘';
+    const lines = toLines(isYarn ? yarnInfo : needleInfo);
+    const editingLine = isYarn ? editingYarnLine : editingNeedleLine;
+    const setEditingLine = isYarn ? setEditingYarnLine : setEditingNeedleLine;
+
+    const writeLines = (next: string[]) => setField(field, next.join('\n'));
+    const removeLine = (i: number) =>
+      writeLines(lines.filter((_, j) => j !== i));
+
+    const renderInput = (i: number) => (
+      <S.InfoInlineInput
+        key={`input-${i}`}
+        autoFocus
+        // 박스 안의 한 줄 그대로 입력칸이 됨 — 테두리 없이 흰 배경으로만 편집 중임을 표시
+        placeholder={
+          isYarn ? '어떤 실을 사용하셨나요?' : '어떤 바늘을 사용하셨나요?'
+        }
+        value={lines[i] ?? ''}
+        // 줄바꿈이 곧 항목 구분이라 입력값 안의 줄바꿈은 공백으로
+        onChangeText={v => {
+          const next = [...lines];
+          next[i] = v.replace(/\n/g, ' ');
+          writeLines(next);
+        }}
+        placeholderTextColor="#ccc"
+        multiline
+        blurOnSubmit
+        returnKeyType="done"
+        // 입력을 마치면 빈 줄/앞뒤 공백 정리
+        onBlur={() => {
+          setEditingLine(null);
+          writeLines(lines.map(l => l.trim()).filter(Boolean));
+        }}
+        maxLength={200}
+      />
+    );
+
+    const nodes = lines.map((line, i) => {
+      if (i === editingLine) return renderInput(i);
+      if (!line.trim()) return null;
+      return (
+        <SwipeDeleteRow
+          key={`line-${i}`}
+          enabled={canEdit}
+          onDelete={() => removeLine(i)}>
+          <PressableRow
+            disabled={!canEdit}
+            onPress={() => setEditingLine(i)}
+            onLongPress={() =>
+              confirmClear(`직접 입력한 ${label}`, () => removeLine(i))
+            }>
+            <S.InfoValue style={{flex: 1}}>{line}</S.InfoValue>
+          </PressableRow>
+        </SwipeDeleteRow>
+      );
+    });
+    // 새 줄 입력 중
+    if (editingLine !== null && editingLine >= lines.length) {
+      nodes.push(renderInput(editingLine));
+    }
+    return nodes;
+  };
+
   return (
     <S.Container>
       {(isSubmitting || isCopying) && (
@@ -1472,8 +1598,7 @@ export default function ProjectDetailScreen() {
                 </S.StatusDateGroup>
                 <S.SaveBadge
                   onPress={handleToggleSave}
-                  disabled={isSaveLoading}
-                  activeOpacity={0.7}>
+                  disabled={isSaveLoading}>
                   {isSaved ? (
                     <SavedCheckIcon width={12} height={12} color="#666666" />
                   ) : (
@@ -1578,143 +1703,115 @@ export default function ProjectDetailScreen() {
             <S.InfoHeaderRow>
               <S.Label>뜨개 정보</S.Label>
             </S.InfoHeaderRow>
+            {canEdit && (
+              <S.InfoSectionHint>
+                항목을 눌러 수정하고, 왼쪽으로 밀어 삭제할 수 있어요.
+              </S.InfoSectionHint>
+            )}
             {(canEdit || !!yarnInfo || linkedYarns.length > 0) && (
               <S.InfoRow>
-                <S.InfoIconBox style={{backgroundColor: '#f3eeff'}}>
-                  <S.InfoIcon>🧶</S.InfoIcon>
-                </S.InfoIconBox>
                 <S.InfoContent>
                   {DRAWER_TAB_ENABLED ? (
                     <ProjectDrawerLinks
                       kind="yarn"
-                      label={
-                        <S.InfoLabel style={{marginBottom: 0}}>실</S.InfoLabel>
-                      }
+                      label="실"
                       items={linkedYarns}
+                      onChangeSelection={handleDrawerSelection('yarn')}
+                      onChangeUsage={handleYarnUsage}
                       editable={canEdit}
                       isCreateMode={isCreateMode}
                       projectId={projectId}
-                      onChangeSelection={handleDrawerSelection('yarn')}
-                      onChangeUsage={handleYarnUsage}
+                      directInput={renderDirectInfo('yarn')}
+                      onDirectInput={() => startDirectInput('yarn')}
+                      directEditing={isEditingYarnInfo}
                     />
                   ) : (
-                    <S.InfoLabel>실</S.InfoLabel>
+                    <>
+                      <InfoLabelRow
+                        label="실"
+                        empty={!yarnInfo.trim() && !isEditingYarnInfo}
+                        onPress={
+                          canEdit && !isEditingYarnInfo
+                            ? () => startDirectInput('yarn')
+                            : undefined
+                        }
+                      />
+                      <InfoGroup>{renderDirectInfo('yarn')}</InfoGroup>
+                    </>
                   )}
-                  {isEditingYarnInfo ? (
-                    <S.InfoInputBordered
-                      autoFocus
-                      placeholder="어떤 실을 사용하셨나요?"
-                      value={yarnInfo}
-                      onChangeText={v => setField('yarnInfo', v)}
-                      placeholderTextColor="#ccc"
-                      multiline
-                      onBlur={() => setIsEditingYarnInfo(false)}
-                      maxLength={200}
-                    />
-                  ) : yarnInfo ? (
-                    // 직접 입력한 내용 — 서랍장 카드와 같은 모양, 왼쪽 아이콘(✎)으로 구분
-                    <S.DirectInfoCard
-                      activeOpacity={0.7}
-                      disabled={!canEdit}
-                      onPress={() => setIsEditingYarnInfo(true)}>
-                      <Icon name="edit-3" size={13} color="#bbb" />
-                      <S.InfoValue style={{flex: 1}}>{yarnInfo}</S.InfoValue>
-                    </S.DirectInfoCard>
-                  ) : canEdit ? (
-                    <S.DashedAddButton
-                      onPress={() => setIsEditingYarnInfo(true)}>
-                      <Icon name="plus" size={13} color="#999" />
-                      <S.DashedAddButtonText>
-                        직접 입력하기
-                      </S.DashedAddButtonText>
-                    </S.DashedAddButton>
-                  ) : null}
                 </S.InfoContent>
               </S.InfoRow>
             )}
 
             {(canEdit || !!needleInfo || linkedNeedles.length > 0) && (
               <S.InfoRow>
-                <S.InfoIconBox style={{backgroundColor: '#e8f5e9'}}>
-                  <S.InfoIcon>🪡</S.InfoIcon>
-                </S.InfoIconBox>
                 <S.InfoContent>
                   {DRAWER_TAB_ENABLED ? (
                     <ProjectDrawerLinks
                       kind="needle"
-                      label={
-                        <S.InfoLabel style={{marginBottom: 0}}>
-                          바늘
-                        </S.InfoLabel>
-                      }
+                      label="바늘"
                       items={linkedNeedles}
+                      onChangeSelection={handleDrawerSelection('needle')}
                       editable={canEdit}
                       isCreateMode={isCreateMode}
                       projectId={projectId}
-                      onChangeSelection={handleDrawerSelection('needle')}
+                      directInput={renderDirectInfo('needle')}
+                      onDirectInput={() => startDirectInput('needle')}
+                      directEditing={isEditingNeedleInfo}
                     />
                   ) : (
-                    <S.InfoLabel>바늘</S.InfoLabel>
+                    <>
+                      <InfoLabelRow
+                        label="바늘"
+                        empty={!needleInfo.trim() && !isEditingNeedleInfo}
+                        onPress={
+                          canEdit && !isEditingNeedleInfo
+                            ? () => startDirectInput('needle')
+                            : undefined
+                        }
+                      />
+                      <InfoGroup>{renderDirectInfo('needle')}</InfoGroup>
+                    </>
                   )}
-                  {isEditingNeedleInfo ? (
-                    <S.InfoInputBordered
-                      autoFocus
-                      placeholder="어떤 바늘을 사용하셨나요?"
-                      value={needleInfo}
-                      onChangeText={v => setField('needleInfo', v)}
-                      placeholderTextColor="#ccc"
-                      multiline
-                      onBlur={() => setIsEditingNeedleInfo(false)}
-                      maxLength={200}
-                    />
-                  ) : needleInfo ? (
-                    // 직접 입력한 내용 — 서랍장 카드와 같은 모양, 왼쪽 아이콘(✎)으로 구분
-                    <S.DirectInfoCard
-                      activeOpacity={0.7}
-                      disabled={!canEdit}
-                      onPress={() => setIsEditingNeedleInfo(true)}>
-                      <Icon name="edit-3" size={13} color="#bbb" />
-                      <S.InfoValue style={{flex: 1}}>{needleInfo}</S.InfoValue>
-                    </S.DirectInfoCard>
-                  ) : canEdit ? (
-                    <S.DashedAddButton
-                      onPress={() => setIsEditingNeedleInfo(true)}>
-                      <Icon name="plus" size={13} color="#999" />
-                      <S.DashedAddButtonText>
-                        직접 입력하기
-                      </S.DashedAddButtonText>
-                    </S.DashedAddButton>
-                  ) : null}
                 </S.InfoContent>
               </S.InfoRow>
             )}
 
             {DRAWER_TAB_ENABLED && (canEdit || gauges.length > 0) && (
-          <S.InfoRow>
-            <S.InfoIconBox style={{backgroundColor: '#e3f2fd'}}>
-              <S.InfoIcon>📏</S.InfoIcon>
-            </S.InfoIconBox>
-            <S.InfoContent>
-              <S.InfoLabel>게이지</S.InfoLabel>
-              <ProjectGauges
-                gauges={gauges}
-                editable={canEdit}
-                onSave={handleGaugeSave}
-                onDelete={handleGaugeDelete}
-              />
-            </S.InfoContent>
-          </S.InfoRow>
-          )}
-
-          {(canEdit || !!patternInfo) && (
               <S.InfoRow>
-                <S.InfoIconBox style={{backgroundColor: '#fff3e0'}}>
-                  <S.InfoIcon>📄</S.InfoIcon>
-                </S.InfoIconBox>
                 <S.InfoContent>
-                  <S.InfoLabel>도안</S.InfoLabel>
-                  {isEditingPatternInfo ? (
-                    <S.InfoInput
+                  <ProjectGauges
+                    gauges={gauges}
+                    editable={canEdit}
+                    onSave={handleGaugeSave}
+                    onDelete={handleGaugeDelete}
+                  />
+                </S.InfoContent>
+              </S.InfoRow>
+            )}
+
+            {/* 도안: 텍스트(공개) + PDF 첨부(나만 보기)를 한 항목으로 */}
+            {(canEdit || !!patternInfo) && (
+              <S.InfoRow>
+                <S.InfoContent>
+                  {/* 텍스트·PDF 중 비어 있는 쪽만 시트에 나옴, 둘 다 있으면 화살표 숨김 */}
+                  <InfoLabelRow
+                    label="도안"
+                    empty={
+                      !patternInfo && !hasPatternPdf && !isEditingPatternInfo
+                    }
+                    // 도안 PDF 공개 범위 안내 (PDF는 작성자만 첨부/열람)
+                    onInfo={canEdit ? () => setPdfInfoVisible(true) : undefined}
+                    onPress={
+                      canEdit &&
+                      !isEditingPatternInfo &&
+                      (!patternInfo || !hasPatternPdf)
+                        ? () => setPatternAddMenuVisible(true)
+                        : undefined
+                    }
+                  />
+                  {isEditingPatternInfo && (
+                    <S.InfoInputBordered
                       autoFocus
                       placeholder="어떤 도안을 참고하셨나요?"
                       value={patternInfo}
@@ -1724,147 +1821,82 @@ export default function ProjectDetailScreen() {
                       onBlur={() => setIsEditingPatternInfo(false)}
                       maxLength={1000}
                     />
-                  ) : patternInfo ? (
-                    <S.LinkRow>
-                      <View style={{flex: 1}}>
-                        {renderTextWithLinks(patternInfo)}
-                      </View>
-                      {canEdit && (
-                        <TouchableOpacity
-                          onPress={() => setIsEditingPatternInfo(true)}>
-                          <Icon name="edit-2" size={14} color="#bbb" />
-                        </TouchableOpacity>
-                      )}
-                    </S.LinkRow>
-                  ) : canEdit ? (
-                    <TouchableOpacity
-                      onPress={() => setIsEditingPatternInfo(true)}>
-                      <S.InfoPlaceholder>
-                        어떤 도안을 참고하셨나요?
-                      </S.InfoPlaceholder>
-                    </TouchableOpacity>
-                  ) : null}
-                </S.InfoContent>
-              </S.InfoRow>
-            )}
-
-            {(isMyProject || isCreateMode) && (
-              <S.InfoRow style={{borderBottomWidth: 0}}>
-                <S.InfoIconBox style={{backgroundColor: '#f1f1ef'}}>
-                  <S.InfoIcon>📎</S.InfoIcon>
-                </S.InfoIconBox>
-                <S.InfoContent>
-                  <View
-                    style={{
-                      flexDirection: 'row',
-                      alignItems: 'center',
-                      gap: 4,
-                    }}>
-                    <S.InfoLabel>도안 PDF</S.InfoLabel>
-                    <TouchableOpacity onPress={() => setPdfInfoVisible(true)}>
-                      <Icon
-                        name="info"
-                        size={14}
-                        color="#555"
-                        style={{marginBottom: 3}}
-                      />
-                    </TouchableOpacity>
-                  </View>
-                  {pendingPdf ? (
-                    <S.LinkRow>
-                      <S.Link
-                        style={{flex: 1}}
-                        onPress={() =>
-                          navigation.navigate(PROJECTS_ROUTES.PDF_VIEWER, {
-                            pdfUrl: pendingPdf.uri,
-                            title: pendingPdf.name,
-                          })
-                        }>
-                        {pendingPdf.name}
-                      </S.Link>
-                      <TouchableOpacity onPress={handleRemovePdf}>
-                        <Icon name="x" size={16} color="#bbb" />
-                      </TouchableOpacity>
-                    </S.LinkRow>
-                  ) : patternUrl ? (
-                    <S.LinkRow>
-                      <S.Link
-                        style={{flex: 1}}
-                        onPress={() =>
-                          navigation.navigate(PROJECTS_ROUTES.PDF_VIEWER, {
-                            pdfPath: patternUrl,
-                            title:
-                              patternPdfName || getPdfNameFromUrl(patternUrl),
-                          })
-                        }>
-                        {patternPdfName || getPdfNameFromUrl(patternUrl)}
-                      </S.Link>
-                      <TouchableOpacity onPress={handleRemovePdf}>
-                        <Icon name="x" size={16} color="#bbb" />
-                      </TouchableOpacity>
-                    </S.LinkRow>
-                  ) : (
-                    <TouchableOpacity onPress={handlePickPdf}>
-                      <S.InfoPlaceholder>PDF 파일 선택</S.InfoPlaceholder>
-                    </TouchableOpacity>
                   )}
+                  <InfoGroup>
+                    {!isEditingPatternInfo && !!patternInfo && (
+                      // 카드 탭은 수정, 안의 링크 탭은 링크 열기
+                      <SwipeDeleteRow
+                        enabled={canEdit}
+                        onDelete={() => setField('patternInfo', '')}>
+                        <PressableRow
+                          disabled={!canEdit}
+                          onPress={() => setIsEditingPatternInfo(true)}
+                          onLongPress={() =>
+                            confirmClear('도안', () =>
+                              setField('patternInfo', ''),
+                            )
+                          }>
+                          <View style={{flex: 1}}>
+                            {renderTextWithLinks(patternInfo)}
+                          </View>
+                        </PressableRow>
+                      </SwipeDeleteRow>
+                    )}
+
+                    {/* PDF는 작성자만 보임 */}
+                    {canEdit && hasPatternPdf && (
+                      // 카드 탭은 PDF 열기 (공개 범위 안내는 도안 라벨 옆 ⓘ),
+                      // 밀거나 길게 누르면 삭제 (다시 올려야 해서 둘 다 확인 후 삭제)
+                      <SwipeDeleteRow enabled onDelete={handleRemovePdf}>
+                        <PressableRow
+                          onLongPress={handleRemovePdf}
+                          onPress={() =>
+                            navigation.navigate(
+                              PROJECTS_ROUTES.PDF_VIEWER,
+                              pendingPdf
+                                ? {
+                                    pdfUrl: pendingPdf.uri,
+                                    title: pendingPdf.name,
+                                  }
+                                : {pdfPath: patternUrl, title: patternPdfTitle},
+                            )
+                          }>
+                          <Icon name="paperclip" size={13} color="#bbb" />
+                          <S.InfoValue style={{flex: 1}} numberOfLines={1}>
+                            {pendingPdf ? pendingPdf.name : patternPdfTitle}
+                          </S.InfoValue>
+                        </PressableRow>
+                      </SwipeDeleteRow>
+                    )}
+                  </InfoGroup>
                 </S.InfoContent>
               </S.InfoRow>
             )}
           </S.InfoSection>
         )}
 
-        {/* ══ 상태 설정 (내 프로젝트) ══════════════════════ */}
+        {/* ══ 공개 설정 (내 프로젝트) ══════════════════════ */}
+        {/* 밖에는 상태만 (아이콘 + 두 줄 문장), 탭하면 바텀시트에서 토글 */}
         {canEdit && (
           <S.MetaSection>
-            {/* 게시물 공개 여부 – 토글 스위치 */}
-            <S.MetaRow>
+            <S.VisibilityRow
+              activeOpacity={0.7}
+              onPress={() => setVisibilitySheetVisible(true)}>
+              <S.VisibilityIcon>
+                <Icon
+                  name={formVisibility === 'public' ? 'globe' : 'lock'}
+                  size={18}
+                  color="#999"
+                />
+              </S.VisibilityIcon>
               <S.MetaRowLeft>
-                <S.MetaRowTitle>게시물 공개</S.MetaRowTitle>
-                <S.MetaRowSub>이 프로젝트의 게시물 공개 여부</S.MetaRowSub>
+                <S.MetaRowTitle>
+                  {formVisibility === 'public' ? '전체 공개 중' : '나만 보기'}
+                </S.MetaRowTitle>
+                <S.MetaRowSub>{visibilitySub}</S.MetaRowSub>
               </S.MetaRowLeft>
-              <Switch
-                value={formVisibility === 'public'}
-                onValueChange={v => {
-                  setField('formVisibility', v ? 'public' : 'private');
-                  // 비공개로 전환하면 좋아요/댓글은 어차피 DB에서도 전부 막히니
-                  // 토글도 같이 꺼서 실제 상태와 안 어긋나게 맞춤
-                  if (!v) {
-                    setField('formLikesEnabled', false);
-                    setField('formCommentsEnabled', false);
-                  }
-                }}
-                style={{transform: [{scaleX: 0.8}, {scaleY: 0.8}]}}
-              />
-            </S.MetaRow>
-
-            {/* 좋아요 on/off */}
-            <S.MetaRow>
-              <S.MetaRowLeft>
-                <S.MetaRowTitle>좋아요</S.MetaRowTitle>
-                <S.MetaRowSub>이 프로젝트의 게시물에 좋아요 허용</S.MetaRowSub>
-              </S.MetaRowLeft>
-              <Switch
-                value={formLikesEnabled}
-                onValueChange={v => setField('formLikesEnabled', v)}
-                disabled={formVisibility === 'private'}
-                style={{transform: [{scaleX: 0.8}, {scaleY: 0.8}]}}
-              />
-            </S.MetaRow>
-
-            {/* 댓글 on/off */}
-            <S.MetaRow style={{borderBottomWidth: 0}}>
-              <S.MetaRowLeft>
-                <S.MetaRowTitle>댓글</S.MetaRowTitle>
-                <S.MetaRowSub>이 프로젝트의 게시물에 댓글 허용</S.MetaRowSub>
-              </S.MetaRowLeft>
-              <Switch
-                value={formCommentsEnabled}
-                onValueChange={v => setField('formCommentsEnabled', v)}
-                disabled={formVisibility === 'private'}
-                style={{transform: [{scaleX: 0.8}, {scaleY: 0.8}]}}
-              />
-            </S.MetaRow>
+              <Icon name="chevron-right" size={18} color="#bbb" />
+            </S.VisibilityRow>
           </S.MetaSection>
         )}
 
@@ -2149,6 +2181,86 @@ export default function ProjectDetailScreen() {
           ]}
         />
       )}
+
+      {/* 공개 설정 바텀시트 — 토글을 바꾸면 폼 상태에 바로 반영 */}
+      {canEdit && (
+        <ActionSheetModal
+          visible={visibilitySheetVisible}
+          onClose={() => setVisibilitySheetVisible(false)}
+          showCancel={false}>
+          <View style={{paddingHorizontal: 20, paddingBottom: 8}}>
+            <S.SheetTitle>공개 설정</S.SheetTitle>
+                <S.MetaRow
+                  style={formVisibility === 'private' ? {borderBottomWidth: 0} : undefined}>
+                  <S.MetaRowLeft>
+                    <S.MetaRowTitle>게시물 공개</S.MetaRowTitle>
+                    <S.MetaRowSub>이 프로젝트의 게시물 공개 여부</S.MetaRowSub>
+                  </S.MetaRowLeft>
+                  <Switch
+                    value={formVisibility === 'public'}
+                    onValueChange={v => {
+                      setField('formVisibility', v ? 'public' : 'private');
+                      // 비공개로 전환하면 좋아요/댓글은 어차피 DB에서도 전부 막히니
+                      // 토글도 같이 꺼서 실제 상태와 안 어긋나게 맞춤
+                      if (!v) {
+                        setField('formLikesEnabled', false);
+                        setField('formCommentsEnabled', false);
+                      }
+                    }}
+                    style={{transform: [{scaleX: 0.8}, {scaleY: 0.8}]}}
+                  />
+                </S.MetaRow>
+
+                {formVisibility === 'public' && (
+                  <>
+                    {/* 좋아요 on/off */}
+                    <S.MetaRow>
+                      <S.MetaRowLeft>
+                        <S.MetaRowTitle>좋아요</S.MetaRowTitle>
+                        <S.MetaRowSub>이 프로젝트의 게시물에 좋아요 허용</S.MetaRowSub>
+                      </S.MetaRowLeft>
+                      <Switch
+                        value={formLikesEnabled}
+                        onValueChange={v => setField('formLikesEnabled', v)}
+                        style={{transform: [{scaleX: 0.8}, {scaleY: 0.8}]}}
+                      />
+                    </S.MetaRow>
+
+                    {/* 댓글 on/off */}
+                    <S.MetaRow style={{borderBottomWidth: 0}}>
+                      <S.MetaRowLeft>
+                        <S.MetaRowTitle>댓글</S.MetaRowTitle>
+                        <S.MetaRowSub>이 프로젝트의 게시물에 댓글 허용</S.MetaRowSub>
+                      </S.MetaRowLeft>
+                      <Switch
+                        value={formCommentsEnabled}
+                        onValueChange={v => setField('formCommentsEnabled', v)}
+                        style={{transform: [{scaleX: 0.8}, {scaleY: 0.8}]}}
+                      />
+                    </S.MetaRow>
+                  </>
+                )}
+          </View>
+        </ActionSheetModal>
+      )}
+
+      <ActionSheetModal
+        visible={patternAddMenuVisible}
+        onClose={() => setPatternAddMenuVisible(false)}
+        actions={[
+          ...(!patternInfo
+            ? [
+                {
+                  label: '직접 입력하기',
+                  onPress: () => setIsEditingPatternInfo(true),
+                },
+              ]
+            : []),
+          ...(!hasPatternPdf
+            ? [{label: 'PDF 첨부하기', onPress: handlePickPdf}]
+            : []),
+        ]}
+      />
 
       <ActionSheetModal
         visible={pdfInfoVisible}

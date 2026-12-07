@@ -1,4 +1,4 @@
-import React, {useRef} from 'react';
+import React, {createContext, useContext, useRef} from 'react';
 import {
   Animated,
   Modal,
@@ -7,8 +7,37 @@ import {
   TouchableOpacity,
   Text,
   View,
+  ViewProps,
 } from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
+import useSheetDrag from './useSheetDrag';
+
+// hideHandle로 손잡이를 children 쪽에서 직접 그리는 시트(댓글 시트 등)도
+// 같은 드래그 닫기를 쓸 수 있게 panHandlers를 내려줌
+const SheetDragContext = createContext<ViewProps | null>(null);
+
+/**
+ * 이 영역을 아래로 끌면 감싸고 있는 ActionSheetModal이 닫힘.
+ * ActionSheetModal 밖(예: 댓글 시트 inline 모드)에서는 그냥 View로 동작
+ */
+export const SheetDragArea = ({
+  style,
+  children,
+}: Pick<ViewProps, 'style' | 'children'>) => {
+  const panHandlers = useContext(SheetDragContext);
+  return (
+    <View style={style} {...panHandlers}>
+      {children}
+    </View>
+  );
+};
+
+/** 기본 손잡이 모양 (드래그 영역 포함) — 위아래 여백까지 잡을 수 있게 터치 영역을 넓힘 */
+export const SheetHandle = () => (
+  <SheetDragArea style={styles.handleArea}>
+    <View style={styles.handle} />
+  </SheetDragArea>
+);
 
 export interface ActionSheetAction {
   label: string;
@@ -48,6 +77,8 @@ const ActionSheetModal: React.FC<ActionSheetModalProps> = ({
   // edge-to-edge가 강제되면서 제스처 내비게이션 바 영역이 실제 화면 하단까지 그대로 포함돼서
   // 고정값 대신 실제 safe area 하단 inset을 써야 기기별 제스처바/홈 인디케이터 높이에 안 가려짐
   const sheetBottomPadding = Math.max(insets.bottom, 16);
+  // 닫힐 때 시트가 화면 밖으로 완전히 내려가도록 실제 높이를 기억 (400보다 큰 시트도 있음)
+  const sheetHeight = useRef(SHEET_OFFSET);
 
   const handleShow = () => {
     Animated.parallel([
@@ -72,7 +103,7 @@ const ActionSheetModal: React.FC<ActionSheetModalProps> = ({
         useNativeDriver: true,
       }),
       Animated.timing(translateY, {
-        toValue: SHEET_OFFSET,
+        toValue: Math.max(SHEET_OFFSET, sheetHeight.current),
         duration: ANIMATION_DURATION,
         useNativeDriver: true,
       }),
@@ -97,6 +128,9 @@ const ActionSheetModal: React.FC<ActionSheetModalProps> = ({
     animateClose(onClose);
   };
 
+  // 손잡이를 아래로 끌어서 닫기
+  const drag = useSheetDrag(translateY, handleClose);
+
   return (
     <Modal
       visible={visible}
@@ -107,54 +141,66 @@ const ActionSheetModal: React.FC<ActionSheetModalProps> = ({
       <Animated.View style={[StyleSheet.absoluteFill, styles.root, {opacity}]}>
         <Pressable style={StyleSheet.absoluteFill} onPress={handleClose} />
         <Animated.View
+          onLayout={e => {
+            sheetHeight.current = e.nativeEvent.layout.height;
+          }}
           style={[
             styles.sheet,
             {paddingBottom: sheetBottomPadding, transform: [{translateY}]},
           ]}>
-          {!hideHandle && <View style={styles.handle} />}
+          <SheetDragContext.Provider value={drag.panHandlers}>
+            {!hideHandle && <SheetHandle />}
 
-          {children}
+            {children}
 
-          {actions && actions.map((action, index) => (
-            <React.Fragment key={index}>
-              {index > 0 && <View style={styles.divider} />}
-              <TouchableOpacity
-                style={styles.actionButton}
-                onPress={() => handleActionPress(action)}
-                activeOpacity={action.disabled ? 1 : 0.7}>
-                {action.icon && (
-                  <Text style={[styles.actionIcon, action.disabled && styles.disabledText]}>
-                    {action.icon}
-                  </Text>
-                )}
-                <View style={styles.actionTextCol}>
-                  <Text
-                    style={[
-                      styles.actionText,
-                      action.isDestructive && styles.destructiveText,
-                      action.disabled && styles.disabledText,
-                    ]}>
-                    {action.label}
-                  </Text>
-                  {action.disabled && action.disabledHint && (
-                    <Text style={styles.disabledHintText}>{action.disabledHint}</Text>
-                  )}
-                </View>
-              </TouchableOpacity>
-            </React.Fragment>
-          ))}
+            {actions &&
+              actions.map((action, index) => (
+                <React.Fragment key={index}>
+                  {index > 0 && <View style={styles.divider} />}
+                  <TouchableOpacity
+                    style={styles.actionButton}
+                    onPress={() => handleActionPress(action)}
+                    activeOpacity={action.disabled ? 1 : 0.7}>
+                    {action.icon && (
+                      <Text
+                        style={[
+                          styles.actionIcon,
+                          action.disabled && styles.disabledText,
+                        ]}>
+                        {action.icon}
+                      </Text>
+                    )}
+                    <View style={styles.actionTextCol}>
+                      <Text
+                        style={[
+                          styles.actionText,
+                          action.isDestructive && styles.destructiveText,
+                          action.disabled && styles.disabledText,
+                        ]}>
+                        {action.label}
+                      </Text>
+                      {action.disabled && action.disabledHint && (
+                        <Text style={styles.disabledHintText}>
+                          {action.disabledHint}
+                        </Text>
+                      )}
+                    </View>
+                  </TouchableOpacity>
+                </React.Fragment>
+              ))}
 
-          {showCancel && (
-            <>
-              <View style={styles.cancelDivider} />
-              <TouchableOpacity
-                style={styles.cancelButton}
-                onPress={handleClose}
-                activeOpacity={0.7}>
-                <Text style={styles.cancelText}>취소</Text>
-              </TouchableOpacity>
-            </>
-          )}
+            {showCancel && (
+              <>
+                <View style={styles.cancelDivider} />
+                <TouchableOpacity
+                  style={styles.cancelButton}
+                  onPress={handleClose}
+                  activeOpacity={0.7}>
+                  <Text style={styles.cancelText}>취소</Text>
+                </TouchableOpacity>
+              </>
+            )}
+          </SheetDragContext.Provider>
         </Animated.View>
       </Animated.View>
     </Modal>
@@ -171,14 +217,17 @@ const styles = StyleSheet.create({
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
   },
+  // 손잡이 위아래 여백(기존 margin 12/8)을 padding으로 옮겨서 그 영역까지 드래그로 잡히게
+  handleArea: {
+    paddingTop: 12,
+    paddingBottom: 8,
+  },
   handle: {
     width: 40,
     height: 4,
     backgroundColor: '#ddd',
     borderRadius: 2,
     alignSelf: 'center',
-    marginTop: 12,
-    marginBottom: 8,
   },
   actionButton: {
     flexDirection: 'row',

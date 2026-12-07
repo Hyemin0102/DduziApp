@@ -17,7 +17,10 @@
     android:roundIcon="@mipmap/ic_launcher"
     android:allowBackup="false"
     android:theme="@style/AppTheme"
-    android:supportsRtl="true">
+    android:supportsRtl="true"
+    android:enableOnBackInvokedCallback="false">
+    <!-- targetSdk 36이면 Android 16에서 예측형 뒤로가기가 기본으로 켜져서 onBackPressed가 안 불림 →
+         RN(0.79)이 뒤로가기를 못 받아 화면 대신 앱이 백그라운드로 감. RN이 지원할 때까지 끔 -->
     <activity
       android:name=".MainActivity"
       android:label="@string/app_name"

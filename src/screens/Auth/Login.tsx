@@ -131,6 +131,13 @@ const Login = () => {
           try {
             await GoogleSignin.hasPlayServices();
 
+            // 안드로이드는 이전에 로그인한 구글 계정을 기억해서 계정 선택창 없이 바로
+            // 그 계정으로 로그인함 — 충돌(PROVIDER_CONFLICT) 등으로 Supabase 쪽만 로그아웃된
+            // 경우에도 다른 계정을 고를 수 있게, 매번 SDK 로그인 상태를 비우고 시작
+            try {
+              await GoogleSignin.signOut();
+            } catch {}
+
             const userInfo = await GoogleSignin.signIn();
 
             if (!userInfo.data?.idToken) return;
